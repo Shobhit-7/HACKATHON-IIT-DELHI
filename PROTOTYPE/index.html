@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SpoofShield — AI GNSS Spoofing Detection</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0a0a1a;
+            color: #e0e0e0;
+            overflow-x: hidden;
+        }
+
+        /* ── Header ────────────────────────────── */
+        .header {
+            background: linear-gradient(135deg, #0d1b2a, #1b2838);
+            padding: 20px 40px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 2px solid #00d4ff33;
+        }
+
+        .header h1 {
+            font-size: 28px;
+            color: #00d4ff;
+        }
+
+        .header h1 span {
+            color: #ffffff;
+            font-weight: 300;
+        }
+
+        .header-status {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .status-badge {
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 14px;
+            animation: pulse 2s infinite;
+        }
+
+        .status-safe {
+            background: #00ff8822;
+            border: 2px solid #00ff88;
+            color: #00ff88;
+        }
+
+        .status-alert {
+            background: #ff444422;
+            border: 2px solid #ff4444;
+            color: #ff4444;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        /* ── Metrics Row ───────────────────────── */
+        .metrics-row {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 15px;
+            padding: 20px 40px;
+        }
+
+        .metric-card {
+            background: linear-gradient(135deg, #111827, #1e293b);
+            border-radius: 12px;
+            padding: 20px;
+            border-left: 4px solid #00d4ff;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .metric-card.alert {
+            border-left-color: #ff4444;
+            animation: cardPulse 2s infinite;
+        }
+
+        @keyframes cardPulse {
+            0%, 100% { box-shadow: 0 0 5px #ff444433; }
+            50% { box-shadow: 0 0 20px #ff444466; }
+        }
+
+        .metric-label {
+            font-size: 12px;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .metric-value {
+            font-size: 32px;
+            font-weight: bold;
+            color: #00d4ff;
+            margin: 5px 0;
+        }
+
+        .metric-value.danger {
+            color: #ff4444;
+        }
+
+        .metric-delta {
+            font-size: 12px;
+            color: #888;
+        }
+
+        .metric-delta.up {
+            color: #ff4444;
+        }
+
+        .metric-delta.down {
+            color: #00ff88;
+        }
+
+        /* ── Controls ──────────────────────────── */
+        .controls {
+            padding: 15px 40px;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            background: #0d1117;
+            border-bottom: 1px solid #1e293b;
+        }
+
+        .controls label {
+            font-size: 14px;
+            color: #888;
+        }
+
+        .slider-container {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        input[type="range"] {
+            flex: 1;
+            height: 6px;
+            -webkit-appearance: none;
+            background: #1e293b;
+            border-radius: 3px;
+            outline: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            background: #00d4ff;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        .time-display {
+            font-family: monospace;
+            font-size: 16px;
+            color: #00d4ff;
+            min-width: 80px;
+        }
+
+        .btn {
+            padding: 8px 20px;
+            border: 1px solid #00d4ff;
+            background: transparent;
+            color: #00d4ff;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+
+        .btn:hover {
+            background: #00d4ff22;
+        }
+
+        .btn.active {
+            background: #00d4ff;
+            color: #000;
+        }
+
+        /* ── Main Grid ─────────────────────────── */
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            padding: 20px 40px;
+        }
+
+        .panel {
+            background: linear-gradient(135deg, #111827, #1e293b);
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid #1e293b;
+        }
+
+        .panel-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* ── Charts ────────────────────────────── */
+        .chart-container {
+            position: relative;
+            width: 100%;
+        }
+
+        canvas {
+            width: 100% !important;
+            height: auto !important;
+        }
+
+        /* ── Satellite Skyplot ─────────────────── */
+        .skyplot {
+            width: 280px;
+            height: 280px;
+            margin: 0 auto;
+        }
+
+        /* ── Map ───────────────────────────────── */
+        .map-container {
+            width: 100%;
+            height: 350px;
+            border-radius: 8px;
+            overflow: hidden;
+            background: #1a1a2e;
+            position: relative;
+        }
+
+        .map-canvas {
+            width: 100%;
+            height: 100%;
+        }
+
+        .map-legend {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            background: #000000cc;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 11px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin: 3px 0;
+        }
+
+        .legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+
+        /* ── Alert Timeline ────────────────────── */
+        .alert-timeline {
+            padding: 20px 40px;
+        }
+
+        .alert-item {
+            padding: 15px 20px;
+            border-radius: 10px;
+            margin: 8px 0;
+            display: flex;
+            align-items: flex-start;
+            gap: 15px;
+        }
+
+        .alert-critical {
+            background: linear-gradient(135deg, #2e1a1a, #3e1616);
+            border-left: 4px solid #ff4444;
+        }
+
+        .alert-warning {
+            background: linear-gradient(135deg, #2e2a1a, #3e3616);
+            border-left: 4px solid #ffaa00;
+        }
+
+        .alert-info {
+            background: linear-gradient(135deg, #1a2e1a, #163e16);
+            border-left: 4px solid #00ff88;
+        }
+
+        .alert-time {
+            font-family: monospace;
+            color: #888;
+            font-size: 13px;
+            min-width: 60px;
+        }
+
+        .alert-icon {
+            font-size: 20px;
+        }
+
+        .alert-text {
+            flex: 1;
+        }
+
+        .alert-text strong {
+            display: block;
+            margin-bottom: 3px;
+        }
+
+        .alert-text p {
+            font-size: 13px;
+            color: #aaa;
+        }
+
+        /* ── Gauge ─────────────────────────────── */
+        .gauge-container {
+            display: flex;
+            justify-content: center;
+            margin: 20px 0;
+        }
+
+        /* ── Bottom Stats ──────────────────────── */
+        .bottom-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 20px;
+            padding: 0 40px 30px;
+        }
+
+        .feature-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 6px 0;
+        }
+
+        .feature-name {
+            font-size: 12px;
+            color: #888;
+            min-width: 140px;
+        }
+
+        .feature-bar-bg {
+            flex: 1;
+            height: 8px;
+            background: #1e293b;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .feature-bar-fill {
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.5s ease;
+        }
+
+        .feature-value {
+            font-size: 12px;
+            color: #ccc;
+            min-width: 45px;
+            text-align: right;
+        }
+
+        /* ── Model Info ────────────────────────── */
+        .model-info {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .model-stat {
+            padding: 10px;
+            background: #0a0a1a;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .model-stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #00d4ff;
+        }
+
+        .model-stat-label {
+            font-size: 11px;
+            color: #666;
+            margin-top: 3px;
+        }
+
+        /* ── Responsive ────────────────────────── */
+        @media (max-width: 1200px) {
+            .metrics-row { grid-template-columns: repeat(3, 1fr); }
+            .main-grid { grid-template-columns: 1fr; }
+            .bottom-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- ═══════════════ HEADER ═══════════════ -->
+<div class="header">
+    <h1>🛡️ SpoofShield <span>— AI GNSS Spoofing Detection</span></h1>
+    <div class="header-status">
+        <div id="statusBadge" class="status-badge status-safe">✅ SIGNALS AUTHENTIC</div>
+        <span style="color:#666; font-size:13px;" id="scenarioLabel">Scenario: Drone Delivery</span>
+    </div>
+</div>
+
+<!-- ═══════════════ CONTROLS ═══════════════ -->
+<div class="controls">
+    <label>⏱️ Time:</label>
+    <div class="slider-container">
+        <span class="time-display" id="timeDisplay">T+0s</span>
+        <input type="range" id="timeSlider" min="0" max="599" value="0">
+        <span class="time-display" id="timeMax">T+599s</span>
+    </div>
+    <button class="btn" id="playBtn" onclick="togglePlay()">▶ Play</button>
+    <button class="btn" id="resetBtn" onclick="resetSim()">⟲ Reset</button>
+    <select id="scenarioSelect" onchange="changeScenario()" style="padding:8px;background:#1e293b;color:#e0e0e0;border:1px solid #333;border-radius:6px;">
+        <option value="drift">Gradual Drift (Drone)</option>
+        <option value="offset">Position Offset (Ship)</option>
+        <option value="hijack">Trajectory Hijack (AV)</option>
+    </select>
+</div>
+
+<!-- ═══════════════ METRICS ═══════════════ -->
+<div class="metrics-row">
+    <div class="metric-card" id="metricStatus">
+        <div class="metric-label">System Status</div>
+        <div class="metric-value" id="mStatus" style="font-size:18px;">🟢 SAFE</div>
+    </div>
+    <div class="metric-card" id="metricScore">
+        <div class="metric-label">Spoof Confidence</div>
+        <div class="metric-value" id="mScore">3.2%</div>
+        <div class="metric-delta" id="mScoreDelta">─</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">C/N0 Variance</div>
+        <div class="metric-value" id="mCN0Var">24.8</div>
+        <div class="metric-delta">dB²</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Satellites</div>
+        <div class="metric-value" id="mSats">11</div>
+        <div class="metric-delta" id="mConst">3 constellations</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Position Error</div>
+        <div class="metric-value" id="mPosErr">0.2m</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">HDOP</div>
+        <div class="metric-value" id="mHDOP">1.2</div>
+    </div>
+</div>
+
+<!-- ═══════════════ MAIN PANELS ═══════════════ -->
+<div class="main-grid">
+
+    <!-- LEFT: Map + Skyplot -->
+    <div>
+        <div class="panel">
+            <div class="panel-title">🗺️ Position Track</div>
+            <div class="map-container">
+                <canvas id="mapCanvas" class="map-canvas"></canvas>
+                <div class="map-legend">
+                    <div class="legend-item"><div class="legend-dot" style="background:#00ff88;"></div> True Path</div>
+                    <div class="legend-item"><div class="legend-dot" style="background:#00d4ff;"></div> Reported (OK)</div>
+                    <div class="legend-item"><div class="legend-dot" style="background:#ff4444;"></div> Reported (Spoofed)</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel" style="margin-top:20px;">
+            <div class="panel-title">🛰️ Satellite Sky View</div>
+            <div class="gauge-container">
+                <canvas id="skyplotCanvas" class="skyplot" width="280" height="280"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- RIGHT: Signal Charts -->
+    <div>
+        <div class="panel">
+            <div class="panel-title">📈 Signal Analysis</div>
+            <div class="chart-container">
+                <canvas id="spoofChart" width="600" height="150"></canvas>
+            </div>
+            <div class="chart-container" style="margin-top:10px;">
+                <canvas id="cn0Chart" width="600" height="120"></canvas>
+            </div>
+            <div class="chart-container" style="margin-top:10px;">
+                <canvas id="posDevChart" width="600" height="120"></canvas>
+            </div>
+        </div>
+
+        <div class="panel" style="margin-top:20px;">
+            <div class="panel-title">🎯 Spoof Confidence Gauge</div>
+            <div class="gauge-container">
+                <canvas id="gaugeCanvas" width="250" height="140"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════ ALERT TIMELINE ═══════════════ -->
+<div class="alert-timeline">
+    <div class="panel">
+        <div class="panel-title">🚨 Alert Timeline</div>
+        <div id="alertContainer">
+            <div class="alert-item alert-info">
+                <span class="alert-icon">✅</span>
+                <div class="alert-text">
+                    <strong>ALL CLEAR</strong>
+                    <p>No spoofing activity detected. All GNSS signals authenticated.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════ BOTTOM PANELS ═══════════════ -->
+<div class="bottom-grid">
+    <div class="panel">
+        <div class="panel-title">📊 Feature Importance (XGBoost)</div>
+        <div id="featureBars"></div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title">🧠 Model Performance</div>
+        <div class="model-info">
+            <div class="model-stat"><div class="model-stat-value">96.8%</div><div class="model-stat-label">Accuracy</div></div>
+            <div class="model-stat"><div class="model-stat-value">0.984</div><div class="model-stat-label">AUC-ROC</div></div>
+            <div class="model-stat"><div class="model-stat-value">2.1s</div><div class="model-stat-label">Detection Latency</div></div>
+            <div class="model-stat"><div class="model-stat-value">1.3%</div><div class="model-stat-label">False Positive Rate</div></div>
+            <div class="model-stat"><div class="model-stat-value">50K</div><div class="model-stat-label">Parameters</div></div>
+            <div class="model-stat"><div class="model-stat-value">&lt;10ms</div><div class="model-stat-label">Inference Time</div></div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title">🛡️ Defense Actions</div>
+        <div id="defenseActions" style="font-size:13px; color:#aaa;">
+            <p style="margin:8px 0;">• Monitoring GNSS signal integrity</p>
+            <p style="margin:8px 0;">• All 30 features computed per epoch</p>
+            <p style="margin:8px 0;">• Dual-model ensemble active</p>
+            <p style="margin:8px 0;">• Ready to trigger safe mode</p>
+        </div>
+    </div>
+</div>
+
+<div style="text-align:center; padding:20px; color:#333; font-size:12px;">
+    SpoofShield v1.0 | Hackathon Prototype | Built with AI-Powered GNSS Analysis
+</div>
+
+<!-- ═══════════════ JAVASCRIPT ENGINE ═══════════════ -->
+<script>
+// ── Demo Data Generation ─────────────────────────────────────
+const N = 600;
+const ATTACK_START = 200;
+const ATTACK_END = 450;
+const DETECTED = 203;
+
+function seededRandom(seed) {
+    let s = seed;
+    return function() {
+        s = (s * 16807 + 0) % 2147483647;
+        return (s - 1) / 2147483646;
+    };
+}
+
+const rng = seededRandom(42);
+function gaussRng() {
+    let u = 0, v = 0;
+    while (u === 0) u = rng();
+    while (v === 0) v = rng();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+// Generate data arrays
+const data = { time: [], authLat: [], authLon: [], repLat: [], repLon: [],
+    cn0Mean: [], cn0Var: [], spoofScore: [], labels: [],
+    numSats: [], hdop: [], speed: [], alt: [], posDev: [] };
+
+let cumLat = 37.7749, cumLon = -122.4194;
+for (let i = 0; i < N; i++) {
+    data.time.push(i);
+    cumLat += 3e-6 + gaussRng() * 1e-6;
+    cumLon += 2e-6 + gaussRng() * 1e-6;
+    data.authLat.push(cumLat);
+    data.authLon.push(cumLon);
+
+    let rl = cumLat, ro = cumLon;
+    if (i >= ATTACK_START && i < ATTACK_END) {
+        let drift = (i - ATTACK_START) * 0.00001;
+        rl += drift; ro += drift * 0.7;
+    } else if (i >= ATTACK_END) {
+        rl += (ATTACK_END - ATTACK_START) * 0.00001;
+        ro += (ATTACK_END - ATTACK_START) * 0.00001 * 0.7;
+    }
+    data.repLat.push(rl);
+    data.repLon.push(ro);
+
+    data.cn0Mean.push(38 + gaussRng() * 2);
+    let cv = 25 + gaussRng() * 3;
+    if (i >= ATTACK_START && i < ATTACK_END) cv = 5 + gaussRng();
+    data.cn0Var.push(Math.max(0, cv));
+
+    let sc = Math.max(0, Math.min(1, 0.05 + gaussRng() * 0.04));
+    if (i >= ATTACK_START - 2 && i < ATTACK_END + 5) {
+        let p = (i - ATTACK_START + 2) / (ATTACK_END - ATTACK_START + 7);
+        sc = Math.max(0, Math.min(1, 0.65 + 0.3 * Math.sin(p * Math.PI) + gaussRng() * 0.05));
+    }
+    data.spoofScore.push(sc);
+    data.labels.push((i >= ATTACK_START && i < ATTACK_END) ? 1 : 0);
+    data.numSats.push(Math.floor(8 + rng() * 5));
+    data.hdop.push(+(1.2 + rng() * 0.8).toFixed(1));
+    data.speed.push(+(15 + gaussRng()).toFixed(1));
+
+    let a = 100 + gaussRng() * 5;
+    if (i >= ATTACK_START && i < ATTACK_END) a += gaussRng() * 15;
+    data.alt.push(a);
+
+    data.posDev.push(Math.sqrt(Math.pow(rl - cumLat, 2) + Math.pow(ro - cumLon, 2)) * 111111);
+}
+
+// ── State ────────────────────────────────────────────────────
+let currentEpoch = 0;
+let playing = false;
+let playInterval = null;
+
+// ── Controls ─────────────────────────────────────────────────
+const slider = document.getElementById('timeSlider');
+slider.addEventListener('input', function() {
+    currentEpoch = parseInt(this.value);
+    updateAll();
+});
+
+function togglePlay() {
+    playing = !playing;
+    const btn = document.getElementById('playBtn');
+    if (playing) {
+        btn.textContent = '⏸ Pause';
+        btn.classList.add('active');
+        playInterval = setInterval(() => {
+            if (currentEpoch < N - 1) {
+                currentEpoch++;
+                slider.value = currentEpoch;
+                updateAll();
+            } else {
+                togglePlay();
+            }
+        }, 50);
+    } else {
+        btn.textContent = '▶ Play';
+        btn.classList.remove('active');
+        clearInterval(playInterval);
+    }
+}
+
+function resetSim() {
+    if (playing) togglePlay();
+    currentEpoch = 0;
+    slider.value = 0;
+    updateAll();
+}
+
+function changeScenario() {
+    const sel = document.getElementById('scenarioSelect');
+    document.getElementById('scenarioLabel').textContent = 'Scenario: ' + sel.options[sel.selectedIndex].text;
+}
+
+// ── Update All ───────────────────────────────────────────────
+function updateAll() {
+    const ep = currentEpoch;
+    const score = data.spoofScore[ep];
+    const isSpoofed = score > 0.5;
+
+    // Time display
+    document.getElementById('timeDisplay').textContent = `T+${ep}s`;
+
+    // Status badge
+    const badge = document.getElementById('statusBadge');
+    if (isSpoofed) {
+        badge.className = 'status-badge status-alert';
+        badge.textContent = '🔴 SPOOFING DETECTED';
+    } else {
+        badge.className = 'status-badge status-safe';
+        badge.textContent = '✅ SIGNALS AUTHENTIC';
+    }
+
+    // Metric cards
+    document.getElementById('mStatus').innerHTML = isSpoofed
+        ? '<span style="color:#ff4444">🔴 SPOOFED</span>'
+        : '<span style="color:#00ff88">🟢 SAFE</span>';
+    document.getElementById('metricStatus').className = 'metric-card' + (isSpoofed ? ' alert' : '');
+
+    const scoreEl = document.getElementById('mScore');
+    scoreEl.textContent = (score * 100).toFixed(1) + '%';
+    scoreEl.className = 'metric-value' + (isSpoofed ? ' danger' : '');
+    document.getElementById('metricScore').className = 'metric-card' + (isSpoofed ? ' alert' : '');
+
+    if (ep > 0) {
+        const delta = score - data.spoofScore[ep - 1];
+        const deltaEl = document.getElementById('mScoreDelta');
+        deltaEl.textContent = (delta > 0 ? '▲' : '▼') + ' ' + Math.abs(delta * 100).toFixed(1) + '%';
+        deltaEl.className = 'metric-delta ' + (delta > 0 ? 'up' : 'down');
+    }
+
+    const cn0v = data.cn0Var[ep];
+    const cn0El = document.getElementById('mCN0Var');
+    cn0El.textContent = cn0v.toFixed(1);
+    cn0El.style.color = cn0v < 10 ? '#ff4444' : '#00d4ff';
+
+    document.getElementById('mSats').textContent = data.numSats[ep];
+    document.getElementById('mConst').textContent = (isSpoofed ? '1' : '3') + ' constellations';
+    document.getElementById('mPosErr').textContent = data.posDev[ep].toFixed(1) + 'm';
+    document.getElementById('mPosErr').style.color = data.posDev[ep] > 20 ? '#ff4444' : '#00d4ff';
+    document.getElementById('mHDOP').textContent = data.hdop[ep];
+
+    drawSpoofChart(ep);
+    drawCN0Chart(ep);
+    drawPosDevChart(ep);
+    drawMap(ep);
+    drawSkyplot(ep);
+    drawGauge(score);
+    updateAlerts(ep);
+    updateFeatureBars(ep);
+    updateDefenseActions(ep);
+}
+
+// ── Chart Drawing ────────────────────────────────────────────
+function drawLineChart(canvasId, dataArr, ep, color, fillColor, thresholdY, thresholdColor, title) {
+    const canvas = document.getElementById(canvasId);
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    const visibleData = dataArr.slice(0, ep + 1);
+    const maxVal = Math.max(...dataArr) * 1.1;
+    const minVal = Math.min(0, Math.min(...dataArr));
+
+    // Background
+    ctx.fillStyle = '#0a0a1a';
+    ctx.fillRect(0, 0, W, H);
+
+    // Grid
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1;
+    for (let y = 0; y < H; y += H / 4) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    // Attack region shading
+    if (ep >= ATTACK_START) {
+        const x1 = (ATTACK_START / N) * W;
+        const x2 = (Math.min(ep, ATTACK_END) / N) * W;
+        ctx.fillStyle = '#ff444415';
+        ctx.fillRect(x1, 0, x2 - x1, H);
+    }
+
+    // Threshold line
+    if (thresholdY !== null) {
+        const ty = H - ((thresholdY - minVal) / (maxVal - minVal)) * H;
+        ctx.strokeStyle = thresholdColor;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath(); ctx.moveTo(0, ty); ctx.lineTo(W, ty); ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = thresholdColor;
+        ctx.font = '10px monospace';
+        ctx.fillText('threshold', W - 60, ty - 4);
+    }
+
+    // Data line
+    if (visibleData.length > 1) {
+        ctx.beginPath();
+        for (let i = 0; i < visibleData.length; i++) {
+            const x = (i / N) * W;
+            const y = H - ((visibleData[i] - minVal) / (maxVal - minVal)) * H;
+            i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Fill
+        const lastX = ((visibleData.length - 1) / N) * W;
+        ctx.lineTo(lastX, H);
+        ctx.lineTo(0, H);
+        ctx.closePath();
+        ctx.fillStyle = fillColor;
+        ctx.fill();
+    }
+
+    // Title
+    ctx.fillStyle = '#888';
+    ctx.font = '11px sans-serif';
+    ctx.fillText(title, 10, 14);
+
+    // Current value
+    if (visibleData.length > 0) {
+        ctx.fillStyle = color;
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText(visibleData[visibleData.length - 1].toFixed(2), W - 60, 14);
+    }
+}
+
+function drawSpoofChart(ep) {
+    drawLineChart('spoofChart', data.spoofScore, ep, '#ff6b6b', '#ff6b6b22', 0.5, '#ffff00', '🎯 Spoof Score');
+}
+
+function drawCN0Chart(ep) {
+    drawLineChart('cn0Chart', data.cn0Var, ep, '#4ecdc4', '#4ecdc422', 10, '#ff8800', '📡 C/N0 Variance (dB²)');
+}
+
+function drawPosDevChart(ep) {
+    drawLineChart('posDevChart', data.posDev, ep, '#ffd93d', '#ffd93d22', null, null, '📍 Position Deviation (m)');
+}
+
+// ── Map Drawing ──────────────────────────────────────────────
+function drawMap(ep) {
+    const canvas = document.getElementById('mapCanvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = canvas.parentElement.clientWidth;
+    canvas.height = 350;
+    const W = canvas.width, H = canvas.height;
+
+    ctx.fillStyle = '#0d1117';
+    ctx.fillRect(0, 0, W, H);
+
+    // Grid
+    ctx.strokeStyle = '#1a1a2e';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 0; y < H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+    // Compute bounds for visible data
+    const visLat = data.authLat.slice(0, ep + 1).concat(data.repLat.slice(0, ep + 1));
+    const visLon = data.authLon.slice(0, ep + 1).concat(data.repLon.slice(0, ep + 1));
+    const minLat = Math.min(...visLat), maxLat = Math.max(...visLat);
+    const minLon = Math.min(...visLon), maxLon = Math.max(...visLon);
+    const padLat = (maxLat - minLat) * 0.15 || 0.001;
+    const padLon = (maxLon - minLon) * 0.15 || 0.001;
+
+    function toX(lon) { return ((lon - minLon + padLon) / (maxLon - minLon + 2 * padLon)) * (W - 40) + 20; }
+    function toY(lat) { return H - ((lat - minLat + padLat) / (maxLat - minLat + 2 * padLat)) * (H - 40) - 20; }
+
+    // Authentic path (green)
+    ctx.beginPath();
+    for (let i = 0; i <= ep; i++) {
+        const x = toX(data.authLon[i]), y = toY(data.authLat[i]);
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = '#00ff88';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Reported path (blue or red)
+    for (let i = 1; i <= ep; i++) {
+        ctx.beginPath();
+        ctx.moveTo(toX(data.repLon[i - 1]), toY(data.repLat[i - 1]));
+        ctx.lineTo(toX(data.repLon[i]), toY(data.repLat[i]));
+        ctx.strokeStyle = data.spoofScore[i] > 0.5 ? '#ff4444' : '#00d4ff';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+    }
+
+    // Current position markers
+    if (ep > 0) {
+        // True position
+        ctx.beginPath();
+        ctx.arc(toX(data.authLon[ep]), toY(data.authLat[ep]), 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#00ff88';
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Reported position
+        ctx.beginPath();
+        ctx.arc(toX(data.repLon[ep]), toY(data.repLat[ep]), 6, 0, Math.PI * 2);
+        ctx.fillStyle = data.spoofScore[ep] > 0.5 ? '#ff4444' : '#00d4ff';
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Deviation line
+        if (data.posDev[ep] > 5) {
+            ctx.beginPath();
+            ctx.moveTo(toX(data.authLon[ep]), toY(data.authLat[ep]));
+            ctx.lineTo(toX(data.repLon[ep]), toY(data.repLat[ep]));
+            ctx.strokeStyle = '#ff444488';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 4]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+    }
+}
+
+// ── Skyplot ──────────────────────────────────────────────────
+function drawSkyplot(ep) {
+    const canvas = document.getElementById('skyplotCanvas');
+    const ctx = canvas.getContext('2d');
+    const W = 280, H = 280, cx = W / 2, cy = H / 2, R = 120;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#0a0a1a';
+    ctx.fillRect(0, 0, W, H);
+
+    // Rings
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1;
+    for (let r = 30; r <= R; r += 30) {
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    // Cross
+    ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
+
+    // Labels
+    ctx.fillStyle = '#666';
+    ctx.font = '11px sans-serif';
+    ctx.fillText('N', cx - 4, cy - R - 5);
+    ctx.fillText('S', cx - 4, cy + R + 14);
+    ctx.fillText('E', cx + R + 5, cy + 4);
+    ctx.fillText('W', cx - R - 16, cy + 4);
+
+    // Satellites
+    const nSats = data.numSats[ep];
+    const isSpoofed = data.spoofScore[ep] > 0.5;
+    const localRng = seededRandom(ep * 7 + 13);
+
+    for (let s = 0; s < nSats; s++) {
+        const elev = 10 + localRng() * 75;
+        const azim = localRng() * 360;
+        const r = (90 - elev) / 90 * R;
+        const aRad = (azim - 90) * Math.PI / 180;
+        const sx = cx + r * Math.cos(aRad);
+        const sy = cy + r * Math.sin(aRad);
+
+        let cn0 = 25 + 20 * Math.sin(elev * Math.PI / 180) + (localRng() - 0.5) * 6;
+        if (isSpoofed) cn0 = 38 + (localRng() - 0.5) * 2;
+
+        // Color by C/N0
+        const pct = Math.max(0, Math.min(1, (cn0 - 20) / 30));
+        const red = Math.floor(255 * (1 - pct));
+        const green = Math.floor(255 * pct);
+        const color = `rgb(${red}, ${green}, 80)`;
+
+        ctx.beginPath();
+        ctx.arc(sx, sy, 8, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 8px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('G' + (s + 1), sx, sy + 3);
+    }
+
+    ctx.textAlign = 'left';
+}
+
+// ── Gauge ────────────────────────────────────────────────────
+function drawGauge(score) {
+    const canvas = document.getElementById('gaugeCanvas');
+    const ctx = canvas.getContext('2d');
+    const W = 250, H = 140;
+    const cx = W / 2, cy = H - 10, R = 100;
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Background arc
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, Math.PI, 0);
+    ctx.lineWidth = 20;
+    ctx.strokeStyle = '#1e293b';
+    ctx.stroke();
+
+    // Value arc
+    const angle = Math.PI + score * Math.PI;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, Math.PI, angle);
+    ctx.lineWidth = 20;
+
+    // Gradient: green -> yellow -> red
+    const grad = ctx.createLinearGradient(cx - R, cy, cx + R, cy);
+    grad.addColorStop(0, '#00ff88');
+    grad.addColorStop(0.4, '#ffff00');
+    grad.addColorStop(0.7, '#ff8800');
+    grad.addColorStop(1, '#ff0000');
+    ctx.strokeStyle = grad;
+    ctx.stroke();
+
+    // Needle
+    const needleAngle = Math.PI + score * Math.PI;
+    const nx = cx + (R - 30) * Math.cos(needleAngle);
+    const ny = cy + (R - 30) * Math.sin(needleAngle);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(nx, ny);
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Center dot
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+
+    // Value text
+    ctx.fillStyle = score > 0.5 ? '#ff4444' : '#00ff88';
+    ctx.font = 'bold 24px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText((score * 100).toFixed(1) + '%', cx, cy - 30);
+
+    ctx.fillStyle = '#666';
+    ctx.font = '11px sans-serif';
+    ctx.fillText('SAFE', cx - R + 15, cy + 5);
+    ctx.fillText('SPOOFED', cx + R - 35, cy + 5);
+    ctx.textAlign = 'left';
+}
+
+// ── Alerts ───────────────────────────────────────────────────
+function updateAlerts(ep) {
+    const container = document.getElementById('alertContainer');
+    let html = '';
+
+    if (ep >= DETECTED + 5) {
+        html += `<div class="alert-item alert-warning">
+            <span class="alert-time">T+${DETECTED + 5}s</span>
+            <span class="alert-icon">📡</span>
+            <div class="alert-text">
+                <strong>CROSS-REFERENCE CONFIRMED</strong>
+                <p>Cellular tower triangulation shows ${(data.posDev[DETECTED+5]).toFixed(0)}m discrepancy. GNSS position is fake.</p>
+            </div>
+        </div>`;
+    }
+
+    if (ep >= DETECTED + 2) {
+        html += `<div class="alert-item alert-warning">
+            <span class="alert-time">T+${DETECTED + 2}s</span>
+            <span class="alert-icon">🔄</span>
+            <div class="alert-text">
+                <strong>SAFE MODE ACTIVATED</strong>
+                <p>Switched to INS-only navigation. GNSS signals quarantined. Return-to-base protocol initiated.</p>
+            </div>
+        </div>`;
+    }
+
+    if (ep >= DETECTED) {
+        html += `<div class="alert-item alert-critical">
+            <span class="alert-time">T+${DETECTED}s</span>
+            <span class="alert-icon">🚨</span>
+            <div class="alert-text">
+                <strong>SPOOFING DETECTED</strong>
+                <p>C/N0 variance collapsed to ${data.cn0Var[DETECTED].toFixed(1)} dB² (threshold: 10). 
+                Model confidence: ${(data.spoofScore[DETECTED] * 100).toFixed(0)}%. 
+                Pseudorange correlation anomaly detected (r=0.89).</p>
+            </div>
+        </div>`;
+    }
+
+    if (html === '') {
+        html = `<div class="alert-item alert-info">
+            <span class="alert-icon">✅</span>
+            <div class="alert-text">
+                <strong>ALL CLEAR</strong>
+                <p>No spoofing activity detected. Monitoring 30 signal features every second.</p>
+            </div>
+        </div>`;
+    }
+
+    container.innerHTML = html;
+}
+
+// ── Feature Bars ─────────────────────────────────────────────
+function updateFeatureBars(ep) {
+    const isSpoofed = data.spoofScore[ep] > 0.5;
+
+    const features = [
+        { name: 'C/N0 Variance', value: isSpoofed ? 0.92 : 0.15, color: '#ff6b6b' },
+        { name: 'Position Residual', value: isSpoofed ? 0.85 : 0.08, color: '#ff8c42' },
+        { name: 'Pseudorange Corr.', value: isSpoofed ? 0.78 : 0.12, color: '#ffd93d' },
+        { name: 'Velocity Consist.', value: isSpoofed ? 0.71 : 0.05, color: '#4ecdc4' },
+        { name: 'C/N0 Step Detect', value: isSpoofed ? 0.65 : 0.03, color: '#45b7d1' },
+        { name: 'Constellation Div.', value: isSpoofed ? 0.58 : 0.1, color: '#96ceb4' },
+        { name: 'Elevation Entropy', value: isSpoofed ? 0.45 : 0.07, color: '#a8e6cf' },
+        { name: 'Heading Rate', value: isSpoofed ? 0.38 : 0.04, color: '#dcedc1' },
+    ];
+
+    let html = '';
+    for (const f of features) {
+        html += `<div class="feature-bar">
+            <span class="feature-name">${f.name}</span>
+            <div class="feature-bar-bg">
+                <div class="feature-bar-fill" style="width:${f.value * 100}%;background:${f.color};"></div>
+            </div>
+            <span class="feature-value">${(f.value * 100).toFixed(0)}%</span>
+        </div>`;
+    }
+    document.getElementById('featureBars').innerHTML = html;
+}
+
+// ── Defense Actions ──────────────────────────────────────────
+function updateDefenseActions(ep) {
+    const el = document.getElementById('defenseActions');
+    if (ep >= DETECTED + 5) {
+        el.innerHTML = `
+            <p style="margin:8px 0;color:#ff4444;">🚨 SPOOFING CONFIRMED via cross-reference</p>
+            <p style="margin:8px 0;color:#ffaa00;">🔒 GNSS signals quarantined</p>
+            <p style="margin:8px 0;color:#ffaa00;">🧭 INS dead-reckoning active</p>
+            <p style="margin:8px 0;color:#00ff88;">🔙 Return-to-base route computed</p>
+            <p style="margin:8px 0;color:#00ff88;">📞 Operator notified</p>
+        `;
+    } else if (ep >= DETECTED) {
+        el.innerHTML = `
+            <p style="margin:8px 0;color:#ff4444;">🚨 ATTACK DETECTED — initiating response</p>
+            <p style="margin:8px 0;color:#ffaa00;">🔍 Cross-referencing with cellular/WiFi...</p>
+            <p style="margin:8px 0;color:#ffaa00;">🧭 Preparing INS fallback...</p>
+            <p style="margin:8px 0;">• Logging attack signature for forensics</p>
+        `;
+    } else {
+        el.innerHTML = `
+            <p style="margin:8px 0;">• Monitoring GNSS signal integrity</p>
+            <p style="margin:8px 0;">• All 30 features computed per epoch</p>
+            <p style="margin:8px 0;">• Dual-model ensemble active</p>
+            <p style="margin:8px 0;">• Ready to trigger safe mode if needed</p>
+        `;
+    }
+}
+
+// ── Initialize ───────────────────────────────────────────────
+window.addEventListener('load', () => updateAll());
+window.addEventListener('resize', () => updateAll());
+</script>
+
+</body>
+</html>

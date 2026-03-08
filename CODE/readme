@@ -1,0 +1,28 @@
+# Step 1: Create project folder and all files
+mkdir spoofshield
+cd spoofshield
+mkdir models
+
+# Step 2: Create each file above and paste the exact content
+
+# Step 3: Install dependencies
+pip install -r requirements.txt
+
+# Step 4: Run quick demo (about 5 minutes)
+python main.py --quick
+
+# Step 5: Run full pipeline (about 30 minutes)
+python main.py
+
+# Step 6: Generate demo data only and open HTML
+python main.py --demo
+
+# Step 7: Open HTML prototype in browser
+# Just double-click index.html file
+
+# Step 8: Run Streamlit dashboard
+streamlit run dashboard_streamlit.py
+
+
+
+developed by shobhit shukla cse AIML
